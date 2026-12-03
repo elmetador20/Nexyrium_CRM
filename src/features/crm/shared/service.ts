@@ -5,7 +5,7 @@ import type { Permission } from "@/lib/authorization/permissions";
 import { CrmError } from "./errors";
 import { ROLE_SLUGS } from "@/lib/authorization/roles";
 
-const privilegedCrmRoles = new Set<string>([ROLE_SLUGS.OWNER_ADMIN, ROLE_SLUGS.FOUNDER]);
+const privilegedCrmRoles = new Set<string>([ROLE_SLUGS.OWNER_ADMIN, ROLE_SLUGS.FOUNDER, "sales_manager", "sales_head"]);
 
 export function requireCrmPermission(actor: AuthorizationActor, permission: Permission) {
   if (!can(actor, permission)) {

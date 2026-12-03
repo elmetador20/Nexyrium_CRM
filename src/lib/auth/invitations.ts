@@ -64,8 +64,8 @@ export async function createInvitation({
     throw new InvitationError("INVALID", "The selected role is invalid.");
   }
 
-  if (["owner_admin", "founder"].includes(role.slug) && !can(actor, PERMISSIONS.AUTH_ROLE_MANAGE)) {
-    throw new AuthorizationError("FORBIDDEN", "You cannot invite an owner or founder.");
+  if (["owner_admin", "founder", "sales_manager", "sales_head"].includes(role.slug) && !can(actor, PERMISSIONS.AUTH_ROLE_MANAGE)) {
+    throw new AuthorizationError("FORBIDDEN", "This role requires role-management permission.");
   }
 
   if (input.departmentId) {

@@ -116,7 +116,11 @@ export function createLeadService({ repository, audit }: LeadServiceDependencies
       requireNonEmptyPatch(input);
       const scope = getCrmScope(actor);
       const current = getLeadOrThrow(await repository.findById(leadId, scope));
-      const assignment = resolveCrmAssignment(actor, input.ownerId ?? current.ownerId, input.departmentId ?? current.departmentId);
+      const ownershipUnchanged = (input.ownerId === undefined || input.ownerId === current.ownerId) &&
+        (input.departmentId === undefined || input.departmentId === current.departmentId);
+      const assignment = ownershipUnchanged
+        ? { ownerId: current.ownerId, departmentId: current.departmentId }
+        : resolveCrmAssignment(actor, input.ownerId ?? current.ownerId, input.departmentId ?? current.departmentId);
       const updated = getLeadOrThrow(
         await repository.update(leadId, {
           ...normalizeLeadInput(input, current),

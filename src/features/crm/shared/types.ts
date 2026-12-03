@@ -1,7 +1,7 @@
 import type { AuthorizationActor } from "@/lib/authorization/policy";
 import { ROLE_SLUGS } from "@/lib/authorization/roles";
 
-const globalCrmRoles = new Set<string>([ROLE_SLUGS.OWNER_ADMIN, ROLE_SLUGS.FOUNDER, ROLE_SLUGS.READ_ONLY_AUDITOR]);
+const globalCrmRoles = new Set<string>([ROLE_SLUGS.OWNER_ADMIN, ROLE_SLUGS.FOUNDER, ROLE_SLUGS.READ_ONLY_AUDITOR, "sales_manager", "sales_head"]);
 
 export type CrmScope =
   | { kind: "global" }
@@ -34,7 +34,7 @@ export function canAssignCrmRecord(actor: AuthorizationActor, ownerId: string | 
     return true;
   }
 
-  if (actor.roles.includes(ROLE_SLUGS.OWNER_ADMIN) || actor.roles.includes(ROLE_SLUGS.FOUNDER)) {
+  if (actor.roles.includes("sales_manager") || actor.roles.includes("sales_head") || actor.roles.includes(ROLE_SLUGS.OWNER_ADMIN) || actor.roles.includes(ROLE_SLUGS.FOUNDER)) {
     return true;
   }
 
