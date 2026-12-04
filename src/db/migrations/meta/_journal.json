@@ -106,6 +106,13 @@
       "when": 1796284800000,
       "tag": "0014_sales_workspace",
       "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "7",
+      "when": 1796428800000,
+      "tag": "0015_sales_operations",
+      "breakpoints": true
     }
   ]
 }

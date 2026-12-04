@@ -1,3 +1,4 @@
+import {salesClientVisibility} from "@/features/sales/visibility";
 import Link from "next/link";
 import { and, desc, eq, ilike, inArray, isNull, or, sql } from "drizzle-orm";
 import { Search } from "lucide-react";
@@ -16,8 +17,8 @@ const LIMIT = 8;
 
 function scopeFor(table: typeof leads | typeof clients | typeof deals, scope: CrmScope) {
   if (scope.kind === "global") return undefined;
-  if (scope.kind === "owner") return eq(table.ownerId, scope.userId);
-  return scope.departmentIds.length ? inArray(table.departmentId, scope.departmentIds) : sql`false`;
+  if (scope.kind === "owner") return and(eq(table.ownerId, scope.userId), table === leads ? undefined : salesClientVisibility(scope, table === clients ? clients.id : deals.clientId));
+  return and(table===leads ? undefined : salesClientVisibility(scope,table===clients ? clients.id : deals.clientId), scope.departmentIds.length ? inArray(table.departmentId, scope.departmentIds) : sql`false`);
 }
 
 export default async function SearchPage({ searchParams }: { searchParams: Promise<{ q?: string }> }) {

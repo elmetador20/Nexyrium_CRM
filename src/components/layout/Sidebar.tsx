@@ -13,7 +13,7 @@ import { Avatar } from "@/components/ui";
 
 export interface NavItem { label: string; href: string; icon: ReactNode; permission?: string; match?: string[]; exact?: boolean }
 export interface NavSection { title: string; items: NavItem[] }
-export interface SidebarProps { user: { name?: string | null; email: string; avatar?: string | null }; navigation?: NavSection[]; permissions?: string[] }
+export interface SidebarProps { salesHomeLabel?:string; user: { name?: string | null; email: string; avatar?: string | null }; navigation?: NavSection[]; permissions?: string[] }
 
 const icon = (Node: typeof Users) => <Node className="h-[18px] w-[18px]" strokeWidth={1.8} />;
 
@@ -70,11 +70,11 @@ function hasPermission(userPermissions: string[], permission?: string) {
   return userPermissions.includes("*") || userPermissions.includes(permission);
 }
 
-export function Sidebar({ user, navigation = navigationSections, permissions = [] }: SidebarProps) {
+export function Sidebar({ salesHomeLabel, user, navigation = navigationSections, permissions = [] }: SidebarProps) {
   const pathname = usePathname();
   const [mobileOpen, setMobileOpen] = useState(false);
   const sections = navigation
-    .map((section) => ({ ...section, items: section.items.filter((item) => hasPermission(permissions, item.permission)) }))
+    .map((section) => ({ ...section, items: section.items.map(item=>item.href==="/dashboard" && salesHomeLabel ? {...item,label:salesHomeLabel,permission:undefined} : item).filter((item) => hasPermission(permissions, item.permission)) }))
     .filter((section) => section.items.length > 0);
 
   // Close the drawer whenever the route changes.
