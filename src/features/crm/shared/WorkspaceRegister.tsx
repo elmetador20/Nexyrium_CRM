@@ -1,3 +1,4 @@
+import { salesClientVisibility } from "@/features/sales/visibility";
 import Link from "next/link";
 import { and, asc, desc, eq, gte, ilike, inArray, isNull, lt, or, sql } from "drizzle-orm";
 import { Banknote, Contact } from "lucide-react";
@@ -45,7 +46,7 @@ export async function WorkspaceRegister({ mode, searchParams }: { mode: "contact
   if (contacts) {
     const rows = await db.select({ id: clientContacts.id, client: clients.name, clientId: clients.id, departmentId: clients.departmentId, name: clientContacts.name, title: clientContacts.jobTitle, email: clientContacts.email, phone: clientContacts.phone, primary: clientContacts.isPrimary })
       .from(clientContacts).innerJoin(clients, eq(clients.id, clientContacts.clientId))
-      .where(and(clientScope, isNull(clients.archivedAt), departmentId ? eq(clients.departmentId, departmentId) : undefined, search ? or(ilike(clients.name, search), ilike(clientContacts.name, search), ilike(clientContacts.email, search), ilike(clientContacts.phone, search)) : undefined))
+      .where(and(salesClientVisibility(scope,clients.id),clientScope, isNull(clients.archivedAt), departmentId ? eq(clients.departmentId, departmentId) : undefined, search ? or(ilike(clients.name, search), ilike(clientContacts.name, search), ilike(clientContacts.email, search), ilike(clientContacts.phone, search)) : undefined))
       .orderBy(asc(clientContacts.name), asc(clientContacts.id)).limit(PAGE_SIZE + 1).offset(offset);
     const labels = await resolveLabels({ departments: rows.map((r) => r.departmentId) });
     return (

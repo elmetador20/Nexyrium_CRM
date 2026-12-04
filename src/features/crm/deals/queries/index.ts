@@ -1,3 +1,4 @@
+import { salesClientVisibility } from "@/features/sales/visibility";
 import { and, count, desc, eq, ilike, inArray, isNull, or, sql } from "drizzle-orm";
 
 import { db } from "@/db";
@@ -30,8 +31,8 @@ export type DealRepository = {
 
 function scopeCondition(scope: CrmScope) {
   if (scope.kind === "global") return undefined;
-  if (scope.kind === "owner") return eq(deals.ownerId, scope.userId);
-  return scope.departmentIds.length ? inArray(deals.departmentId, scope.departmentIds) : sql`false`;
+  if (scope.kind === "owner") return and(eq(deals.ownerId, scope.userId), salesClientVisibility(scope, deals.clientId));
+  return and(salesClientVisibility(scope,deals.clientId), scope.departmentIds.length ? inArray(deals.departmentId, scope.departmentIds) : sql`false`);
 }
 
 function listWhere(input: DealListInput, scope: CrmScope) {

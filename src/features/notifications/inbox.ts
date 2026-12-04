@@ -19,7 +19,7 @@ export async function readInbox(before?: { date: string; id: string }) {
   const items = rows.slice(0,30).map(row => ({id:row.id, title:row.title, body:row.body, read:!!row.readAt,
     date:row.createdAt.toISOString(), href:row.type === "project.member.removed" ? null :
       row.resourceId && row.resourceType && destinations[row.resourceType] ? destinations[row.resourceType]+row.resourceId :
-      row.resourceType === "target" ? "/targets" : row.resourceType === "team" ? "/people" : row.resourceType === "document" ? "/documents" : row.resourceType === "task" ? "/tasks" : row.resourceType === "payment" ? "/finance/payments" : null}));
+      row.resourceType === "sales_target" || row.resourceType === "sales_overview" ? "/dashboard" : row.resourceType === "target" ? "/targets" : row.resourceType === "team" ? "/people" : row.resourceType === "document" ? "/documents" : row.resourceType === "task" ? "/tasks" : row.resourceType === "payment" ? "/finance/payments" : null}));
   return { items, unread:total.value, more:rows.length>30 };
 }
 

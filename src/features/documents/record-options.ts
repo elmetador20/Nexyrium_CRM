@@ -1,3 +1,4 @@
+import { salesClientVisibility } from "@/features/sales/visibility";
 import "server-only";
 
 import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
@@ -14,8 +15,9 @@ const LIMIT = 500;
 
 function scoped(table: typeof leads | typeof clients | typeof deals, scope: CrmScope) {
   if (scope.kind === "global") return undefined;
-  if (scope.kind === "owner") return eq(table.ownerId, scope.userId);
-  return scope.departmentIds.length ? inArray(table.departmentId, scope.departmentIds) : sql`false`;
+  const visibility = table === leads ? undefined : salesClientVisibility(scope, table === clients ? clients.id : deals.clientId);
+  if (scope.kind === "owner") return and(visibility, eq(table.ownerId, scope.userId));
+  return and(visibility, scope.departmentIds.length ? inArray(table.departmentId, scope.departmentIds) : sql`false`);
 }
 
 /**

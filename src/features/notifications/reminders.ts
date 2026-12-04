@@ -33,4 +33,33 @@ export async function runReminders(){
       and not exists(select 1 from people_profiles p where p.user_id=u.id and p.employment_status='terminated')
     group by u.id on conflict(dedupe_key) do nothing
   `);
+  const setup = await db.execute(sql`select to_regclass('sales_auto_assignments') as installed`);
+  if (!setup.rows[0]?.installed) return;
+  await db.execute(sql`
+    with assignments as (
+      select lead_id,rep_id,assigned_at from sales_auto_assignments
+      union all select lead_id,rep_id,assigned_at from sales_assignment_history
+      where assigned_at >= (select activated_at from sales_activation where singleton)
+    ), latest as (
+      select distinct on (lead_id) lead_id,rep_id,assigned_at from assignments order by lead_id,assigned_at desc
+    ), pending as (
+      select l.id,l.department_id,l.owner_id,l.next_action_at,l.status,a.assigned_at,m.manager_id
+      from latest a join leads l on l.id=a.lead_id and l.owner_id=a.rep_id
+      join sales_memberships m on m.rep_id=l.owner_id
+      where l.archived_at is null and l.status not in ('won','lost')
+    ), due as (
+      select id,owner_id recipient,'lead.first_contact' event,'First contact due' title,assigned_at deadline
+      from pending where status='new' and assigned_at<=now()-interval '1 day'
+      union all select p.id,p.manager_id,'lead.escalation','Team follow-up overdue',p.next_action_at
+      from pending p where p.next_action_at<=now()-interval '1 day'
+      and exists(select 1 from user_departments ud where ud.user_id=p.manager_id and ud.department_id=p.department_id)
+      and exists(select 1 from user_roles ur join roles r on r.id=ur.role_id where ur.user_id=p.manager_id and r.slug='sales_manager')
+    )
+    insert into notifications(recipient_user_id,type,title,body,resource_type,resource_id,dedupe_key,metadata)
+    select u.id,d.event,d.title,'Open the lead to review its current status.','lead',d.id,
+      concat_ws(':',d.event,d.id,u.id,extract(epoch from d.deadline)),'{}'::jsonb
+    from due d join users u on u.id=d.recipient and u.is_active
+    where not exists(select 1 from people_profiles p where p.user_id=u.id and p.employment_status='terminated')
+    on conflict(dedupe_key) do nothing
+  `);
 }

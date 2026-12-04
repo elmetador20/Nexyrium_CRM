@@ -1,12 +1,12 @@
 import type { AuthorizationActor } from "@/lib/authorization/policy";
 import { ROLE_SLUGS } from "@/lib/authorization/roles";
 
-const globalCrmRoles = new Set<string>([ROLE_SLUGS.OWNER_ADMIN, ROLE_SLUGS.FOUNDER, ROLE_SLUGS.READ_ONLY_AUDITOR, "sales_manager", "sales_head"]);
+const globalCrmRoles = new Set<string>([ROLE_SLUGS.OWNER_ADMIN, ROLE_SLUGS.FOUNDER, ROLE_SLUGS.READ_ONLY_AUDITOR]);
 
 export type CrmScope =
   | { kind: "global" }
-  | { kind: "department"; departmentIds: string[] }
-  | { kind: "owner"; userId: string };
+  | { kind: "department"; departmentIds: string[]; convertedClientsOnly?: boolean }
+  | { kind: "owner"; userId: string; convertedClientsOnly?: boolean };
 
 export type CrmAuditWriter = (event: {
   actorUserId: string;
@@ -18,6 +18,13 @@ export type CrmAuditWriter = (event: {
 }) => Promise<void>;
 
 export function getCrmScope(actor: AuthorizationActor): CrmScope {
+  if (!actor.roles.some(role => role === "founder" || role === "owner_admin") && actor.roles.some(role => role === "sales_head" || role === "sales_manager")) {
+    return {kind:"department", departmentIds:actor.departmentIds, convertedClientsOnly:true};
+  }
+  if (!actor.roles.some(role => role === "founder" || role === "owner_admin") &&
+      actor.roles.some(role => role === "sales" || role === "sales_rep")) {
+    return {kind:"owner", userId:actor.userId, convertedClientsOnly:true};
+  }
   if (actor.roles.some((role) => globalCrmRoles.has(role))) {
     return { kind: "global" };
   }
@@ -30,6 +37,8 @@ export function getCrmScope(actor: AuthorizationActor): CrmScope {
 }
 
 export function canAssignCrmRecord(actor: AuthorizationActor, ownerId: string | null, departmentId: string | null) {
+  const scope=getCrmScope(actor);
+  if(scope.kind==="department" && scope.convertedClientsOnly) return Boolean(departmentId && scope.departmentIds.includes(departmentId));
   if (!ownerId || ownerId === actor.userId) {
     return true;
   }

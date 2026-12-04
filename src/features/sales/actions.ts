@@ -17,7 +17,7 @@ export async function saveTeam(form: FormData) {
   const rep = id.parse(form.get("rep")), manager = id.parse(form.get("manager"));
   const result = await db.execute(sql`insert into sales_memberships(rep_id,manager_id)
     select a.id,b.id from users a, users b where a.id=${rep} and b.id=${manager}
-    and a.is_active and b.is_active and exists(select 1 from user_roles ur join roles r on r.id=ur.role_id where ur.user_id=a.id and r.slug='sales_rep')
+    and a.is_active and b.is_active and exists(select 1 from user_roles ur join roles r on r.id=ur.role_id where ur.user_id=a.id and r.slug in ('sales','sales_rep'))
     and exists(select 1 from user_roles ur join roles r on r.id=ur.role_id where ur.user_id=b.id and r.slug='sales_manager')
     on conflict(rep_id) do update set manager_id=excluded.manager_id returning rep_id`);
   if (!result.rowCount) throw new Error("Select an active representative and manager.");
@@ -41,12 +41,16 @@ export async function assignLeads(form: FormData) {
   await db.transaction(async tx => {
     const recipients = await tx.execute(sql`select m.rep_id from sales_memberships m
       join users u on u.id=m.rep_id join user_roles ur on ur.user_id=u.id join roles r on r.id=ur.role_id
-      where u.is_active and r.slug='sales_rep' and m.rep_id in (${sql.join(reps.map(rep=>sql`${rep}::uuid`),sql`, `)}) for share of m,u,ur`);
+      where u.is_active and not exists(select 1 from people_profiles p where p.user_id=u.id and p.employment_status='terminated') and r.slug in ('sales','sales_rep') and m.rep_id in (${sql.join(reps.map(rep=>sql`${rep}::uuid`),sql`, `)}) for share of m,u,ur`);
     if(recipients.rowCount !== reps.length) throw new Error("Choose active reps with a team membership.");
     for (const [index,lead] of ids.entries()) {
       const rep = reps[index % reps.length];
       const result = await tx.execute(sql`update leads set owner_id=${rep},updated_at=now()
-        where id=${lead} and owner_id is null and archived_at is null returning id`);
+        where id=${lead} and (${salesAccess(actor.roles).founder} or exists(select 1 from user_departments ud where ud.department_id=leads.department_id and ud.user_id=${actor.userId})) and exists(select 1 from sales_memberships m join user_departments md on md.user_id=m.manager_id
+          where m.rep_id=${rep} and md.department_id=leads.department_id)
+        and (not exists(select 1 from user_departments rd where rd.user_id=${rep}) or
+             exists(select 1 from user_departments rd where rd.user_id=${rep} and rd.department_id=leads.department_id))
+        and owner_id is null and archived_at is null returning id`);
       if(!result.rowCount) throw new Error("Assignment changed. Refresh the inbox and try again.");
       await tx.execute(sql`insert into sales_assignment_history(lead_id,rep_id,assigned_by) values(${lead},${rep},${actor.userId})`);
     }
@@ -55,7 +59,7 @@ export async function assignLeads(form: FormData) {
 }
 export async function recordPayout(form: FormData) {
   const actor = await requireActor();
-  if (!salesAccess(actor.roles).head) throw new Error("Only the Sales Head can record payouts.");
+  if (!salesAccess(actor.roles).head || (!salesAccess(actor.roles).founder && (await db.execute(sql`select 1 from departments d where not exists(select 1 from user_departments ud where ud.user_id=${actor.userId} and ud.department_id=d.id) limit 1`)).rowCount)) throw new Error("Only the Sales Head can record payouts.");
   const rep = id.parse(form.get("rep")), currency = currencyCode.parse(form.get("currency"));
   const reference = z.string().trim().min(1).max(120).parse(form.get("reference"));
   const amount = decimal.parse(form.get("amount"));

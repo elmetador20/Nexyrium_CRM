@@ -106,7 +106,7 @@ export function createDocumentService({ repository, storageFactory, limits, audi
     if (!can(actor, PERMISSIONS.DOCUMENTS_READ)) throw new DocumentError("FORBIDDEN", "You do not have permission to read documents.");
     const input = documentListSchema.parse(rawInput) satisfies DocumentListInput;
     if (input.recordType && input.recordId) {
-      const record = await repository.findRecordScope(input.recordType, input.recordId);
+      const record = await repository.findRecordScope(input.recordType, input.recordId, getCrmScope(actor));
       if (!record || record.archived || !canAccessRecord(actor, recordPermissions[input.recordType], record, recordScopeForActor(actor))) throw new DocumentError("NOT_FOUND", "The associated record was not found.");
     }
     const result = await repository.list(input, getCrmScope(actor));
@@ -130,7 +130,7 @@ export function createDocumentService({ repository, storageFactory, limits, audi
     async create(actor: AuthorizationActor, rawMetadata: unknown, file: DocumentFile, correlationId?: string) {
       if (!can(actor, PERMISSIONS.DOCUMENTS_CREATE)) throw new DocumentError("FORBIDDEN", "You do not have permission to upload documents.");
       const metadata = documentMetadataSchema.parse(rawMetadata) satisfies DocumentMetadataInput;
-      const record = await repository.findRecordScope(metadata.recordType, metadata.recordId);
+      const record = await repository.findRecordScope(metadata.recordType, metadata.recordId, getCrmScope(actor));
       if (!record || record.archived || !canAccessRecord(actor, recordPermissions[metadata.recordType], record, recordScopeForActor(actor))) throw new DocumentError("NOT_FOUND", "The associated record was not found.");
       if (file.size > limits.maxFileBytes) throw new DocumentError("FILE_TOO_LARGE", "The document exceeds the configured size limit.");
       if (!limits.allowedMimeTypes.has(file.type)) throw new DocumentError("UNSUPPORTED_FILE_TYPE", "This document type is not allowed.");

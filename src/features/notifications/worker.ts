@@ -48,9 +48,10 @@ export async function deliverNotifications() {
 
 function pushDestination(type: string, id: string | null) {
   if (type === "task.assigned" || type === "task.due") return "/tasks";
+  if (type === "sales.win" || type === "sales.target") return "/dashboard";
   const routes: Record<string,string> = {
     "expense.submitted": "/expenses/", "expense.approved": "/expenses/", "expense.rejected": "/expenses/",
-    "lead.follow_up": "/crm/leads/", "project.member.added": "/projects/",
+    "lead.assigned": "/crm/leads/", "lead.reassigned": "/crm/leads/", "lead.first_contact": "/crm/leads/", "lead.escalation": "/crm/leads/", "lead.follow_up": "/crm/leads/", "project.member.added": "/projects/",
     "invoice.overdue": "/finance/invoices/", "quotation.submitted": "/quotations/"
   };
   return id && Object.hasOwn(routes,type) ? routes[type]+id : "/settings/notifications";

@@ -1,3 +1,4 @@
+import { salesClientVisibility } from "@/features/sales/visibility";
 import { and, count, desc, eq, getTableColumns, ilike, inArray, isNull, or, sql } from "drizzle-orm";
 
 import { db } from "@/db";
@@ -11,8 +12,8 @@ export type FinanceScope = CrmScope;
 
 export function scopeCondition(table: typeof quotations | typeof invoices | typeof payments, scope: FinanceScope) {
   if (scope.kind === "global") return undefined;
-  if (scope.kind === "owner") return eq(table.ownerId, scope.userId);
-  return scope.departmentIds.length ? inArray(table.departmentId, scope.departmentIds) : sql`false`;
+  if (scope.kind === "owner") return and(eq(table.ownerId, scope.userId),salesClientVisibility(scope,table.clientId));
+  return and(salesClientVisibility(scope,table.clientId),scope.departmentIds.length ? inArray(table.departmentId, scope.departmentIds) : sql`false`);
 }
 
 function clientScopeCondition(scope: FinanceScope) {
@@ -23,19 +24,19 @@ function clientScopeCondition(scope: FinanceScope) {
 
 export async function findClient(id: string, scope: CrmScope) {
   const condition = scope.kind === "global" ? undefined : scope.kind === "owner" ? eq(clients.ownerId, scope.userId) : scope.departmentIds.length ? inArray(clients.departmentId, scope.departmentIds) : sql`false`;
-  const [client] = await db.select().from(clients).where(and(eq(clients.id, id), isNull(clients.archivedAt), condition)).limit(1);
+  const [client] = await db.select().from(clients).where(and(eq(clients.id, id), isNull(clients.archivedAt), salesClientVisibility(scope,clients.id), condition)).limit(1);
   return client ?? null;
 }
 
 export async function findDeal(id: string, scope: CrmScope) {
   const condition = scope.kind === "global" ? undefined : scope.kind === "owner" ? eq(deals.ownerId, scope.userId) : scope.departmentIds.length ? inArray(deals.departmentId, scope.departmentIds) : sql`false`;
-  const [deal] = await db.select().from(deals).where(and(eq(deals.id, id), isNull(deals.archivedAt), condition)).limit(1);
+  const [deal] = await db.select().from(deals).where(and(eq(deals.id, id), isNull(deals.archivedAt), salesClientVisibility(scope,deals.clientId), condition)).limit(1);
   return deal ?? null;
 }
 
 export async function findProject(id: string, scope: CrmScope) {
   const condition = scope.kind === "global" ? undefined : scope.kind === "owner" ? eq(projects.ownerId, scope.userId) : scope.departmentIds.length ? inArray(projects.departmentId, scope.departmentIds) : sql`false`;
-  const [project] = await db.select().from(projects).where(and(eq(projects.id, id), isNull(projects.archivedAt), condition)).limit(1);
+  const [project] = await db.select().from(projects).where(and(eq(projects.id, id), isNull(projects.archivedAt), salesClientVisibility(scope,projects.clientId), condition)).limit(1);
   return project ?? null;
 }
 
@@ -48,7 +49,7 @@ export async function listFinanceClients(input: { page: number; pageSize: number
   const search = input.search ? `%${input.search}%` : undefined;
   const where = and(
     isNull(clients.archivedAt),
-    clientScopeCondition(scope),
+    clientScopeCondition(scope), salesClientVisibility(scope,clients.id),
     search ? or(ilike(clients.name, search), ilike(clients.companyName, search), ilike(clients.email, search)) : undefined,
   );
   const [items, [{ total }]] = await Promise.all([

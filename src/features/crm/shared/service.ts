@@ -5,7 +5,7 @@ import type { Permission } from "@/lib/authorization/permissions";
 import { CrmError } from "./errors";
 import { ROLE_SLUGS } from "@/lib/authorization/roles";
 
-const privilegedCrmRoles = new Set<string>([ROLE_SLUGS.OWNER_ADMIN, ROLE_SLUGS.FOUNDER, "sales_manager", "sales_head"]);
+const privilegedCrmRoles = new Set<string>([ROLE_SLUGS.OWNER_ADMIN, ROLE_SLUGS.FOUNDER]);
 
 export function requireCrmPermission(actor: AuthorizationActor, permission: Permission) {
   if (!can(actor, permission)) {
@@ -22,7 +22,9 @@ export function resolveCrmAssignment(
   const resolvedDepartmentId = departmentId ?? actor.departmentIds[0] ?? null;
   const privileged = actor.roles.some((role) => privilegedCrmRoles.has(role));
 
-  if (!privileged && resolvedOwnerId !== actor.userId && !actor.roles.includes(ROLE_SLUGS.DEPARTMENT_LEAD)) {
+  const salesLeader=actor.roles.some(role=>role==="sales_head" || role==="sales_manager");
+  if (salesLeader && !privileged && (!resolvedDepartmentId || !actor.departmentIds.includes(resolvedDepartmentId))) throw new CrmError("FORBIDDEN","Department access required.");
+  if (!privileged && !salesLeader && resolvedOwnerId !== actor.userId && !actor.roles.includes(ROLE_SLUGS.DEPARTMENT_LEAD)) {
     throw new CrmError("FORBIDDEN", "You cannot assign CRM ownership to another user.");
   }
 

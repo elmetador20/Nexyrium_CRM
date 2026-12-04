@@ -1,3 +1,4 @@
+import { salesClientVisibility } from "@/features/sales/visibility";
 import { and, count, getTableColumns, desc, eq, ilike, inArray, isNull, or, sql } from "drizzle-orm";
 
 import { db } from "@/db";
@@ -26,8 +27,8 @@ export type ClientRepository = {
 
 function scopeCondition(scope: CrmScope, table: typeof clients | typeof leads | typeof deals = clients) {
   if (scope.kind === "global") return undefined;
-  if (scope.kind === "owner") return eq(table.ownerId, scope.userId);
-  return scope.departmentIds.length ? inArray(table.departmentId, scope.departmentIds) : sql`false`;
+  if (scope.kind === "owner") return and(eq(table.ownerId, scope.userId), table === leads ? undefined : salesClientVisibility(scope, table === clients ? clients.id : deals.clientId));
+  return and(table === leads ? undefined : salesClientVisibility(scope, table === clients ? clients.id : deals.clientId), scope.departmentIds.length ? inArray(table.departmentId, scope.departmentIds) : sql`false`);
 }
 
 function listWhere(input: ClientListInput, scope: CrmScope) {

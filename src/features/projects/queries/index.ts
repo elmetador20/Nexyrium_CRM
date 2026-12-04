@@ -1,3 +1,4 @@
+import { salesClientVisibility } from "@/features/sales/visibility";
 import { and, asc, count, desc, eq, ilike, inArray, isNull, or, sql } from "drizzle-orm";
 
 import { db } from "@/db";
@@ -66,7 +67,7 @@ export const projectRepository: ProjectRepository = {
   },
   async findClient(id, scope) {
     const condition = scope.kind === "global" ? undefined : scope.kind === "owner" ? eq(clients.ownerId, scope.userId) : scope.departmentIds.length ? inArray(clients.departmentId, scope.departmentIds) : sql`false`;
-    const [client] = await db.select({ id: clients.id, ownerId: clients.ownerId, departmentId: clients.departmentId, archivedAt: clients.archivedAt }).from(clients).where(and(eq(clients.id, id), isNull(clients.archivedAt), condition)).limit(1);
+    const [client] = await db.select({ id: clients.id, ownerId: clients.ownerId, departmentId: clients.departmentId, archivedAt: clients.archivedAt }).from(clients).where(and(eq(clients.id, id), isNull(clients.archivedAt), salesClientVisibility(scope,clients.id), condition)).limit(1);
     return client ?? null;
   },
   async findDeal(id, scope) {

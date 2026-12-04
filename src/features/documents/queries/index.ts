@@ -1,3 +1,4 @@
+import { salesClientVisibility } from "@/features/sales/visibility";
 import { and, count, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 
 import { db } from "@/db";
@@ -24,7 +25,7 @@ export type DocumentRecordScope = {
 export type DocumentRepository = {
   list(input: DocumentListInput, scope: CrmScope): Promise<{ items: Array<typeof documents.$inferSelect>; total: number }>;
   findById(id: string, scope: CrmScope): Promise<{ document: typeof documents.$inferSelect; storage: typeof documentStorageObjects.$inferSelect | null } | null>;
-  findRecordScope(type: DocumentRecordType, id: string): Promise<DocumentRecordScope | null>;
+  findRecordScope(type: DocumentRecordType, id: string, scope: CrmScope): Promise<DocumentRecordScope | null>;
   findLinkedRecordScopes(documentId: string): Promise<Array<DocumentRecordScope & { type: DocumentRecordType }>>;
   createPending(input: typeof documents.$inferInsert): Promise<typeof documents.$inferSelect>;
   linkRecord(input: { documentId: string; recordType: DocumentRecordType; recordId: string }): Promise<void>;
@@ -37,8 +38,16 @@ export type DocumentRepository = {
 
 function scopeCondition(scope: CrmScope) {
   if (scope.kind === "global") return undefined;
-  if (scope.kind === "owner") return eq(documents.ownerId, scope.userId);
-  return scope.departmentIds.length ? inArray(documents.departmentId, scope.departmentIds) : sql`false`;
+  const allowedClient = salesClientVisibility(scope,sql`linked.client_id`);
+  const privateLinks = allowedClient && sql`not exists(
+    select 1 from (
+      select dc.client_id from document_clients dc where dc.document_id=${documents.id}
+      union all select d.client_id from document_deals dd join deals d on d.id=dd.deal_id where dd.document_id=${documents.id}
+      union all select cl.client_id from document_leads dl join client_leads cl on cl.lead_id=dl.lead_id where dl.document_id=${documents.id}
+    ) linked where not (${allowedClient})
+  )`;
+  if (scope.kind === "owner") return and(privateLinks,eq(documents.ownerId, scope.userId));
+  return and(privateLinks,scope.departmentIds.length ? inArray(documents.departmentId, scope.departmentIds) : sql`false`);
 }
 
 function recordDocumentIds(type: DocumentRecordType, id: string) {
@@ -69,16 +78,16 @@ export const documentRepository: DocumentRepository = {
     return row ?? null;
   },
 
-  async findRecordScope(type, id) {
+  async findRecordScope(type, id, scope) {
     if (type === "lead") {
       const [record] = await db.select({ id: leads.id, ownerUserId: leads.ownerId, departmentId: leads.departmentId, archivedAt: leads.archivedAt }).from(leads).where(eq(leads.id, id)).limit(1);
       return record ? { id: record.id, ownerUserId: record.ownerUserId, departmentId: record.departmentId, archived: Boolean(record.archivedAt) } : null;
     }
     if (type === "client") {
-      const [record] = await db.select({ id: clients.id, ownerUserId: clients.ownerId, departmentId: clients.departmentId, archivedAt: clients.archivedAt }).from(clients).where(eq(clients.id, id)).limit(1);
+      const [record] = await db.select({ id: clients.id, ownerUserId: clients.ownerId, departmentId: clients.departmentId, archivedAt: clients.archivedAt }).from(clients).where(and(eq(clients.id, id),salesClientVisibility(scope,clients.id))).limit(1);
       return record ? { id: record.id, ownerUserId: record.ownerUserId, departmentId: record.departmentId, archived: Boolean(record.archivedAt) } : null;
     }
-    const [record] = await db.select({ id: deals.id, ownerUserId: deals.ownerId, departmentId: deals.departmentId, archivedAt: deals.archivedAt }).from(deals).where(eq(deals.id, id)).limit(1);
+    const [record] = await db.select({ id: deals.id, ownerUserId: deals.ownerId, departmentId: deals.departmentId, archivedAt: deals.archivedAt }).from(deals).where(and(eq(deals.id, id),salesClientVisibility(scope,deals.clientId))).limit(1);
     return record ? { id: record.id, ownerUserId: record.ownerUserId, departmentId: record.departmentId, archived: Boolean(record.archivedAt) } : null;
   },
 
