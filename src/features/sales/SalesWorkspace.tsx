@@ -1,4 +1,4 @@
-import styles from "./overview.module.css";
+
 import { SalesPerformance } from "./SalesPerformance";
 import Link from "next/link";
 import { sql } from "drizzle-orm";
@@ -36,7 +36,7 @@ export async function SalesWorkspace({month}:{month?:string}) {
   const today = new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Kolkata",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
   const performanceMonth=period ?? today.slice(0,7)+"-01";
   const fullCoverage=access.founder || !(await db.execute(sql`select 1 from departments d where not exists(select 1 from user_departments ud where ud.user_id=${actor.userId} and ud.department_id=d.id) limit 1`)).rowCount;
-  if(!fullCoverage) return <section className={styles.workspace}><SalesPerformance month={performanceMonth}/><Link href="/crm/leads">Manage authorized leads</Link></section>;
+  if(!fullCoverage) return <section className="sx-workspace"><SalesPerformance month={performanceMonth}/><Link href="/crm/leads">Manage authorized leads</Link></section>;
   const [members,departments,inbox,performance,payouts,plans,teams,balances,leaders] = await Promise.all([
     db.execute<Option & {slug:string}>(sql`select u.id,coalesce(u.name,u.email) name,r.slug from users u join user_roles ur on ur.user_id=u.id join roles r on r.id=ur.role_id where u.is_active and r.slug in ('sales','sales_rep','sales_manager') order by name`),
     db.execute<Option>(sql`select id,name from departments order by name`),
@@ -59,7 +59,7 @@ export async function SalesWorkspace({month}:{month?:string}) {
   ]);
   const reps = members.rows.filter(r=>["sales_rep","sales"].includes(r.slug));
   const managers = members.rows.filter(r=>r.slug==="sales_manager");
-  return <main className={styles.workspace}>
+  return <main className="sx-workspace">
     <SalesPerformance month={performanceMonth}/><Link className="nx-link" href="/crm/leads">All leads</Link>
     <details className="panel space-y-3"><summary>Manual distribution · {inbox.rows.length === 100 ? "100+" : inbox.rows.length} waiting</summary>{inbox.rows.length ? <form action={assignLeads} className="grid gap-3">
       <div className="max-h-64 overflow-y-auto">{inbox.rows.map(lead=><label key={lead.id} className="flex items-center gap-3 py-2"><input type="checkbox" name="lead" value={lead.id}/>{lead.name}</label>)}</div>
