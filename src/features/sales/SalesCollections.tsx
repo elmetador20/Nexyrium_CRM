@@ -5,14 +5,14 @@ import { salesAccess } from "./access";
 import { setCollectionTarget } from "./operations-actions";
 
 type Option = { id: string; name: string };
-type Totals = { department: string; rep: string | null; collected: string; remaining: string;
+export type Totals = { department_id: string; rep_id: string | null; department: string; rep: string | null; collected: string; remaining: string;
   booked: string; pipeline: string; wins: string; goal: string | null };
 
 const rupees = new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR" });
-export async function SalesCollections({ month, departments, reps }: { month: string; departments: Option[]; reps: Option[] }) {
+export async function readSalesCollections(month: string, departments: Option[]) {
   const actor = await requirePageActor();
   const access = salesAccess(actor.roles);
-  if (!access.manage || !departments.length) return null;
+  if (!access.manage || !departments.length) return [];
   const scoped = access.founder ? sql`true` : sql`exists(select 1 from user_departments ud
     where ud.user_id=${actor.userId} and ud.department_id=d.id)`;
   const result = await db.execute<Totals>(sql`
@@ -39,13 +39,16 @@ export async function SalesCollections({ month, departments, reps }: { month: st
     totals as (select department_id,rep_id,sum(wins) wins,sum(booked) booked,sum(collected) collected,
       sum(remaining) remaining,sum(pipeline) pipeline from metrics group by grouping sets ((department_id),(department_id,rep_id))
       having grouping(rep_id)=1 or rep_id is not null)
-    select d.name department,coalesce(u.name,u.email) rep,t.collected,t.booked,t.remaining,t.pipeline,t.wins,g.target_inr goal
+    select t.department_id,t.rep_id,d.name department,coalesce(u.name,u.email) rep,t.collected,t.booked,t.remaining,t.pipeline,t.wins,g.target_inr goal
       from totals t join departments d on d.id=t.department_id left join users u on u.id=t.rep_id
       left join sales_collection_targets g on g.department_id=t.department_id and g.rep_id is not distinct from t.rep_id
       and g.month_start=${month}::date order by d.name,rep nulls first`);
+  return result.rows;
+}
+export function SalesCollections({month,departments,reps,rows}:{month:string;departments:Option[];reps:Option[];rows:Totals[]}) {
   return <section className="panel space-y-4"><h2>Sales-managed contracts and collections</h2>
     <p className="text-sm">Wins, bookings and posted collections are for the selected month in INR. Outstanding balances and open pipeline show current values.</p>
-    <div className="grid gap-3 sm:grid-cols-2">{result.rows.map(row=><div className="rounded border p-3" key={row.department+"-"+row.rep}>
+    <div className="grid gap-3 sm:grid-cols-2">{rows.map(row=><div className="rounded border p-3" key={row.department+"-"+row.rep}>
       <strong>{row.department} · {row.rep ?? "Department total"}</strong>
       <p>{row.wins} deals closed · {rupees.format(Number(row.booked))} booked</p>
       <p>{rupees.format(Number(row.collected))} collected{row.goal && <> of {rupees.format(Number(row.goal))} ({Math.round(100*Number(row.collected)/Number(row.goal))}%)</>}</p>

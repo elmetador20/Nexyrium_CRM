@@ -1,4 +1,5 @@
-import { SalesCollections } from "./SalesCollections";
+import { OverviewBoard, type Rep } from "./OverviewBoard";
+import { SalesCollections, readSalesCollections } from "./SalesCollections";
 import { sql } from "drizzle-orm";
 import {db} from "@/db";
 import {requirePageActor} from "@/lib/authorization/server";
@@ -16,12 +17,12 @@ export async function SalesPerformance({month}:{month:string}) {
   const deps=(await db.execute<Row>(sql`select id,name from departments d where ${scope} order by name`)).rows;
   const reps=(await db.execute<Row>(sql`select distinct u.id,coalesce(u.name,u.email) name from sales_memberships m join users u on u.id=m.rep_id
     join user_departments md on md.user_id=m.manager_id join departments d on d.id=md.department_id where u.is_active and ${scope} order by name`)).rows;
-  const stats=(await db.execute<{name:string;department:string;weight:number; assigned:string; overdue:string;wins:string;value:string;count_goal:string|null;value_goal:string|null}>(sql`
-    select coalesce(u.name,u.email) name,d.name department,coalesce(r.weight,0) weight,l.assigned,l.overdue,c.wins,c.value,
+  const stats=(await db.execute<Rep>(sql`
+    select m.rep_id,d.id department_id,coalesce(u.name,u.email) name,d.name department,coalesce(r.weight,0) weight,l.assigned,l.qualified,l.overdue,c.wins,c.value,
     g.count_goal,g.value_goal from sales_memberships m join users u on u.id=m.rep_id
     join user_departments md on md.user_id=m.manager_id join departments d on d.id=md.department_id
     left join sales_routing r on r.rep_id=m.rep_id and r.department_id=d.id
-    cross join lateral(select count(*) assigned,count(*) filter(where next_action_at<now() and status not in ('won','lost')) overdue
+    cross join lateral(select count(*) assigned,count(*) filter(where status='qualified') qualified,count(*) filter(where next_action_at<now() and status not in ('won','lost')) overdue
       from leads where owner_id=m.rep_id and department_id=d.id and archived_at is null) l
     cross join lateral(select count(*) wins,coalesce(sum(c.won_value) filter(where c.currency='INR'),0) value from sales_closings c
       join deals deal on deal.id=c.deal_id where c.rep_id=m.rep_id and deal.department_id=d.id
@@ -31,10 +32,12 @@ export async function SalesPerformance({month}:{month:string}) {
       from sales_monthly_goals where month_start=${month}::date and rep_id=m.rep_id and department_id=d.id) g
     where ${scope} order by d.name,name`)).rows;
   const leaders=access.founder?(await db.execute<Row & {slug:string}>(sql`select u.id,coalesce(u.name,u.email) name,r.slug from users u join user_roles ur on ur.user_id=u.id join roles r on r.id=ur.role_id where u.is_active and r.slug in ('sales_head','sales_manager') order by name`)).rows:[];
-  return <section className="space-y-4"><form className="flex flex-wrap items-end gap-2"><input type="hidden" name="view" value="sales"/><label>Performance month<input className="input" type="month" name="month" defaultValue={month.slice(0,7)}/></label><button className="button-secondary">Show progress</button></form>
-    <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">{stats.map(r=><article className="panel" key={r.department+"-"+r.name}><p className="text-sm text-text-muted">{r.department}</p><h2 className="font-semibold">{r.name}</h2>
-    <p>{r.wins} wins · Target {r.count_goal??"unset"}</p><p>₹{Number(r.value).toLocaleString("en-IN")} closed · Target {r.value_goal?"₹"+Number(r.value_goal).toLocaleString("en-IN"):"unset"}</p><p>{r.assigned} active records · {r.overdue} overdue · Routing weight {r.weight}</p></article>)}</div>
-    <SalesCollections month={month} departments={deps} reps={reps}/>
+  const totals = await readSalesCollections(month,deps);
+  return <section className="space-y-4">
+    <OverviewBoard month={month} departments={deps} reps={stats} totals={totals}/>
+    <details className="panel"><summary>Contract balances and collection targets</summary>
+      <SalesCollections month={month} departments={deps} reps={reps} rows={totals}/>
+    </details>
     <details className="panel"><summary>Targets and automatic distribution</summary>
     <form action={setGoal} className="my-3 grid gap-2 sm:grid-cols-3"><Options rows={deps} label="Department" name="department"/><Options rows={reps} label="Salesperson" name="rep"/><label>Month<input className="input" type="month" name="month" defaultValue={month.slice(0,7)} required/></label>
     <label>Measure<select className="input" name="metric"><option value="won_count">Deals won</option><option value="won_inr">Won deal value (₹)</option></select></label><label>Target<input className="input" name="goal" type="number" min="0.01" step="0.01" required/></label><button className="button-secondary">Save target</button></form>
