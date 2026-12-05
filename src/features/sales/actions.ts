@@ -1,5 +1,6 @@
 "use server";
 
+import { availableForAssignment } from "./lead-privacy";
 import { sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
@@ -36,6 +37,8 @@ export async function savePlan(form: FormData) {
 export async function assignLeads(form: FormData) {
   const actor = await requireActor();
   if (!salesAccess(actor.roles).manage) throw new Error("Sales management access required");
+  if(form.get("confirmed")!=="yes") throw Error("Confirm the assignment preview.");
+  const department=id.parse(form.get("department"));
   const reps = [...new Set(z.array(id).min(1).max(100).parse(form.getAll("rep")))];
   const ids = [...new Set(z.array(id).min(1).max(100).parse(form.getAll("lead")))].sort();
   await db.transaction(async tx => {
@@ -50,7 +53,7 @@ export async function assignLeads(form: FormData) {
           where m.rep_id=${rep} and md.department_id=leads.department_id)
         and (not exists(select 1 from user_departments rd where rd.user_id=${rep}) or
              exists(select 1 from user_departments rd where rd.user_id=${rep} and rd.department_id=leads.department_id))
-        and owner_id is null and archived_at is null returning id`);
+        and department_id=${department} and ${availableForAssignment()} returning id`);
       if(!result.rowCount) throw new Error("Assignment changed. Refresh the inbox and try again.");
       await tx.execute(sql`insert into sales_assignment_history(lead_id,rep_id,assigned_by) values(${lead},${rep},${actor.userId})`);
     }

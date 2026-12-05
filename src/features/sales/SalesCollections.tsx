@@ -21,17 +21,17 @@ export async function readSalesCollections(month: string, departments: Option[])
     authorized as (select d.id from departments d where ${scoped}),
     visible_deals as (select deal.* from deals deal join authorized d on d.id=deal.department_id
       where exists(select 1 from sales_converted_clients v where v.client_id=deal.client_id and v.department_id=d.id)),
-    contracts as (select deal.department_id, c.rep_id, c.won_value, c.closed_at, cash.paid, cash.period_paid
+    contracts as (select deal.department_id, c.rep_id, c.currency, c.won_value, c.closed_at, cash.paid, cash.period_paid
       from sales_closings c join visible_deals deal on deal.id=c.deal_id cross join bounds b
       cross join lateral(select coalesce(sum(a.allocated_amount_minor),0)/100 paid,
         coalesce(sum(a.allocated_amount_minor) filter(where p.received_at>=b.lo and p.received_at<b.hi),0)/100 period_paid
         from invoices i join payment_allocations a on a.invoice_id=i.id join payments p on p.id=a.payment_id
         where i.deal_id=c.deal_id and i.client_id=deal.client_id and p.client_id=i.client_id
-        and p.status='posted' and p.currency_code='INR' and i.currency_code='INR') cash where c.currency='INR'),
+        and p.status='posted' and p.currency_code='INR' and i.currency_code='INR') cash),
     metrics as (
       select department_id,rep_id,count(*) filter(where closed_at>=lo and closed_at<hi) wins,
-        coalesce(sum(won_value) filter(where closed_at>=lo and closed_at<hi),0) booked,sum(period_paid) collected,
-        sum(greatest(won_value-paid,0)) remaining,0::numeric pipeline from contracts cross join bounds group by department_id,rep_id
+        coalesce(sum(won_value) filter(where currency='INR' and closed_at>=lo and closed_at<hi),0) booked,coalesce(sum(period_paid) filter(where currency='INR'),0) collected,
+        coalesce(sum(greatest(won_value-paid,0)) filter(where currency='INR'),0) remaining,0::numeric pipeline from contracts cross join bounds group by department_id,rep_id
       union all select department_id,owner_id,0,0,0,0,sum(expected_value) from visible_deals
         where archived_at is null and currency='INR' and stage not in ('won','lost') group by department_id,owner_id
       union all select id,null::uuid,0,0,0,0,0 from authorized

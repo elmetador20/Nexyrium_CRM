@@ -10,7 +10,7 @@ export async function OverviewPage({searchParams}: {searchParams: Promise<Record
   const viewer = await requirePageActor();
   const access = salesAccess(viewer.roles);
   const params = await searchParams;
-  if ((access.manage && params.view === "sales") || (!access.founder && (access.manage || access.rep))) return <SalesWorkspace month={typeof params.month === "string" ? params.month : undefined}/>;
+  if ((access.manage && params.view === "sales") || (!access.founder && (access.manage || access.rep))) return <SalesWorkspace department={typeof params.department === "string" ? params.department : undefined} month={typeof params.month === "string" ? params.month : undefined}/>;
   const actor = await requirePagePermission(PERMISSIONS.REPORTS_READ);
   const data = await reportsService.dashboard(actor,params);
   return <>{access.founder && <Link className="button-secondary mb-4" href="/dashboard?view=sales">Sales management</Link>}<DashboardReportView data={data}/></>;

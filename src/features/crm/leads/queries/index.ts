@@ -1,10 +1,11 @@
+import { salesLeadVisible } from "@/features/sales/lead-privacy";
 import { and, asc, count, desc, eq, ilike, inArray, isNull, or, sql } from "drizzle-orm";
 
 import { db } from "@/db";
 import { leadActivities, leadSourceHistory, leads } from "@/db/schema";
 import type { LeadActivity, LeadSourceHistory, Lead } from "@/db/schema";
 import type { LeadListInput } from "@/features/crm/leads/schemas";
-import { ACQUISITION_PREFIX } from "../acquisition-source";
+import { acquisitionExpression } from "../acquisition-query";
 import type { CrmScope } from "@/features/crm/shared/types";
 
 export type LeadMutation = Pick<
@@ -40,8 +41,9 @@ export type LeadRepository = {
 
 function scopeCondition(scope: CrmScope) {
   if (scope.kind === "global") return undefined;
-  if (scope.kind === "owner") return eq(leads.ownerId, scope.userId);
-  return scope.departmentIds.length ? inArray(leads.departmentId, scope.departmentIds) : sql`false`;
+  const privacy=scope.convertedClientsOnly?salesLeadVisible(leads.id,leads.departmentId):undefined;
+  if (scope.kind === "owner") return and(privacy,eq(leads.ownerId, scope.userId));
+  return and(privacy,scope.departmentIds.length ? inArray(leads.departmentId, scope.departmentIds) : sql`false`);
 }
 
 function listWhere(input: LeadListInput, scope: CrmScope) {
@@ -53,15 +55,7 @@ function listWhere(input: LeadListInput, scope: CrmScope) {
     input.departmentId ? eq(leads.departmentId, input.departmentId) : undefined,
     input.source ? eq(leads.source, input.source) : undefined,
     input.acquisitionSource
-      ? sql`coalesce(
-          case when split_part(${leads.sourceDetails}, chr(10), 1) in
-            (${ACQUISITION_PREFIX + "organic"}, ${ACQUISITION_PREFIX + "meta ad"},
-             ${ACQUISITION_PREFIX + "google ad"}, ${ACQUISITION_PREFIX + "partner"})
-          then substring(split_part(${leads.sourceDetails}, chr(10), 1) from ${ACQUISITION_PREFIX.length + 1})
-          end,
-          case when lower(${leads.source}) like 'meta:%' then 'meta ad'
-               else lower(trim(${leads.source})) end
-        ) = ${input.acquisitionSource}`
+      ? sql`${acquisitionExpression()} = ${input.acquisitionSource}`
       : undefined,
     search ? or(ilike(leads.contactName, search), ilike(leads.companyName, search), ilike(leads.email, search)) : undefined,
   );
